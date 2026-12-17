@@ -62,6 +62,13 @@ describe('tecnología en los registros', () => {
     expect(im[0]!.tecnologia).toBe('PeopleSoft');
   });
   it('sin Control devuelve el mismo arreglo', () => expect(aplicarTecnologia(regs, null)).toBe(regs));
+  it('el estado sale del Control; sin estado en el Control se conserva el de la bitácora', () => {
+    const estados = leerControl(bytes('fixtures/control-sintetico.xlsx')).estados;
+    expect(estados.TASK0050017).toBe('Solucionado');
+    const base = { ...regs[0]!, caso: 'TASK0050017', estado: 'M - Pendiente' };
+    expect(aplicarTecnologia([base], tec, estados)[0]!.estado).toBe('Solucionado');
+    expect(aplicarTecnologia([{ ...base, caso: '123' }], tec, estados)[0]!.estado).toBe('M - Pendiente');
+  });
 
   it('alerta «Sin tecnología» solo con Control y solo para casos con número', () => {
     const sin = evaluarAlertas(conTec, CONFIG_DEFECTO, false);

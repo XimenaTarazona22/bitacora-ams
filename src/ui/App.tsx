@@ -35,10 +35,11 @@ export function App() {
     [leidos, cfg.hojasExcluidas],
   );
   const tecnologias = control.resultado?.tecnologias ?? null;
+  const estados = control.resultado?.estados ?? null;
   const hayTecnologia = tecnologias !== null;
   const registros = useMemo(
-    () => aplicarTecnologia(aplicarAlias(brutos, cfg.aliasClientes), tecnologias),
-    [brutos, cfg.aliasClientes, tecnologias],
+    () => aplicarTecnologia(aplicarAlias(brutos, cfg.aliasClientes), tecnologias, estados),
+    [brutos, cfg.aliasClientes, tecnologias, estados],
   );
   const alertas = useMemo(() => evaluarAlertas(registros, cfg, hayTecnologia), [registros, cfg, hayTecnologia]);
   // Actualizar vuelve a leer la bitácora y, si está conectado, el Control.
