@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  type FilaCaso, casosDelPeriodo, filtrar, horasFinDeSemana, indicadores, mapaCalor, sumarPor, tecnologiasUnicas, valoresUnicos,
+  type FilaCaso, casosDelPeriodo, claveGrupo, filtrar, horasFinDeSemana, indicadores, mapaCalor, sumarPor, tecnologiasUnicas, valoresUnicos,
 } from '../dominio/agregaciones';
 import type { ConfigApp } from '../dominio/config';
 import { SIN_TECNOLOGIA, tecnologiaDe } from '../dominio/control';
@@ -51,17 +51,18 @@ export function Tablero(p: Props) {
   const [clientes, setClientes] = useState<string[]>([]);
   const [tecnologias, setTecnologias] = useState<string[]>([]);
   const [consultores, setConsultores] = useState<string[]>([]);
+  const [tipos, setTipos] = useState<string[]>([]);
   const [texto, setTexto] = useState('');
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: 'horas', asc: false });
 
   const rango = rangoPeriodo(periodo);
   // Sin Control conectado no hay tecnologías: el filtro se ignora aunque haya quedado una selección.
-  const filtro = { rango, clientes, consultores, tecnologias: hayTecnologia ? tecnologias : [], incluirFinDeSemana: cfg.sumarFinDeSemana };
+  const filtro = { rango, clientes, consultores, tipos, tecnologias: hayTecnologia ? tecnologias : [], incluirFinDeSemana: cfg.sumarFinDeSemana };
   const filtroCompleto = { ...filtro, rango: rangoCompleto(periodo), incluirFinDeSemana: true };
 
   const regs = filtrar(registros, filtro);
   // Los registros sin fecha no tienen periodo: siempre cuentan como por revisar.
-  const sinFecha = registros.filter((r) => !r.fecha && (clientes.length === 0 || clientes.includes(r.cliente)) && (consultores.length === 0 || consultores.includes(r.consultor)) && (!filtro.tecnologias.length || filtro.tecnologias.includes(tecnologiaDe(r))));
+  const sinFecha = registros.filter((r) => !r.fecha && (clientes.length === 0 || clientes.includes(r.cliente)) && (consultores.length === 0 || consultores.includes(r.consultor)) && (tipos.length === 0 || tipos.includes(r.tipo)) && (!filtro.tecnologias.length || filtro.tecnologias.includes(tecnologiaDe(r))));
   const regsCompletos = [...filtrar(registros, filtroCompleto), ...sinFecha];
 
   const ind = indicadores(regs, cfg);
@@ -95,10 +96,26 @@ export function Tablero(p: Props) {
   const ariaOrden = (col: Columna) => (orden.col === col ? (orden.asc ? 'ascending' : 'descending') : 'none');
 
   function exportar() {
-    exportarExcel(`Casos_${rango.desde}_al_${rango.hasta}.xlsx`, 'Casos', [
-      ['Caso', 'Cliente', ...(hayTecnologia ? ['Tecnología'] : []), 'Título', 'Consultor(es)', 'Último estado', 'Horas', 'Registros'],
-      ...casos.map((f) => [f.sinCaso ? 'Sin caso' : f.caso, f.cliente, ...(hayTecnologia ? [f.tecnologia || SIN_TECNOLOGIA] : []), f.titulo, f.consultores.join(', '), estadoSinPrefijo(f.estado), f.horas, f.registros]),
-    ]);
+    // Detalle: un renglón por registro (fecha, consultor, tipo y actividades) para validar horas por persona y cierre.
+    const visibles = new Set(casos.map((f) => f.clave));
+    const detalle = regs
+      .filter((r) => visibles.has(claveGrupo(r, cfg)))
+      .sort((a, b) => a.caso.localeCompare(b.caso) || (a.fecha ?? '').localeCompare(b.fecha ?? '') || a.consultor.localeCompare(b.consultor, 'es') || a.fila - b.fila);
+    exportarExcel(
+      `Detalle_${rango.desde}_al_${rango.hasta}.xlsx`,
+      'Detalle',
+      [
+        ['Fecha', 'Caso', 'Cliente', 'Tipo', ...(hayTecnologia ? ['Tecnología'] : []), 'Título', 'Consultor', 'Estado', 'Horas', 'Actividades'],
+        ...detalle.map((r) => [r.fecha ?? '', r.casoOriginal || 'Sin caso', r.cliente, r.tipo, ...(hayTecnologia ? [r.tecnologia || SIN_TECNOLOGIA] : []), r.titulo, r.consultor, estadoSinPrefijo(r.estado), r.horas, r.actividades]),
+      ],
+      {
+        hoja: 'Casos',
+        filas: [
+          ['Caso', 'Cliente', ...(hayTecnologia ? ['Tecnología'] : []), 'Título', 'Consultor(es)', 'Último estado', 'Horas', 'Registros'],
+          ...casos.map((f) => [f.sinCaso ? 'Sin caso' : f.caso, f.cliente, ...(hayTecnologia ? [f.tecnologia || SIN_TECNOLOGIA] : []), f.titulo, f.consultores.join(', '), estadoSinPrefijo(f.estado), f.horas, f.registros]),
+        ],
+      },
+    );
   }
 
   const esDia = periodo.modo === 'dia';
@@ -115,6 +132,7 @@ export function Tablero(p: Props) {
         <ControlPeriodo periodo={periodo} onPeriodo={p.onPeriodo} />
         <MultiSelect etiqueta="Cliente" opciones={valoresUnicos(registros, 'cliente')} seleccion={clientes} onCambio={setClientes} />
         {hayTecnologia && <MultiSelect etiqueta="Tecnología" opciones={tecnologiasUnicas(registros)} seleccion={tecnologias} onCambio={setTecnologias} />}
+        <MultiSelect etiqueta="Tipo" opciones={valoresUnicos(registros, 'tipo')} seleccion={tipos} onCambio={setTipos} />
         <MultiSelect etiqueta="Consultor" opciones={valoresUnicos(registros, 'consultor')} seleccion={consultores} onCambio={setConsultores} />
         <button className="btn" onClick={p.onActualizar}>Actualizar</button>
       </div>

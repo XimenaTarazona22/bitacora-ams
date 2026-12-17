@@ -59,6 +59,12 @@ describe('fixture sintético', () => {
     expect(filtrar(regs, { ...f, clientes: ['SDS'] })).toHaveLength(1);
     expect(filtrar(regs, { ...f, rango: rangoCompleto({ modo: 'semana', ancla: '2026-10-21' }), incluirFinDeSemana: true })).toHaveLength(s.length + 1);
   });
+  it('filtra por tipo', () => {
+    const evo = filtrar(regs, { ...f, tipos: ['Evolutivo'] });
+    expect(evo.length).toBeGreaterThan(0);
+    expect(evo.length).toBeLessThan(filtrar(regs, f).length);
+    expect(evo.every((r) => r.tipo === 'Evolutivo')).toBe(true);
+  });
   it('nota de horas fuera de lun–vie', () => {
     expect(horasFinDeSemana(regs, { ...f, rango: rangoCompleto({ modo: 'semana', ancla: '2026-10-21' }) })).toBe(2);
   });

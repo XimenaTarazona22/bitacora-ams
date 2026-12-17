@@ -77,8 +77,8 @@ export function Buscar({ registros, cfg, periodo, caso, onCaso, onPdfCaso, hayTe
   function exportar() {
     if (!ficha) return;
     exportarExcel(`Registros_${ficha.caso}.xlsx`, ficha.caso, [
-      ['Hoja', 'Fila', 'Fecha', 'Caso', 'Cliente', 'Consultor', 'Estado', 'Horas', 'Actividades'],
-      ...tabla.map((r) => [r.hoja, r.fila, r.fecha ?? '', r.caso, r.cliente, r.consultor, estadoSinPrefijo(r.estado), r.horas, r.actividades]),
+      ['Hoja', 'Fila', 'Fecha', 'Caso', 'Cliente', 'Tipo', 'Consultor', 'Estado', 'Horas', 'Actividades'],
+      ...tabla.map((r) => [r.hoja, r.fila, r.fecha ?? '', r.caso, r.cliente, r.tipo, r.consultor, estadoSinPrefijo(r.estado), r.horas, r.actividades]),
     ]);
   }
 

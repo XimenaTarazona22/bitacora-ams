@@ -9,6 +9,8 @@ export interface Filtro {
   /** Vacío = todos. */
   clientes: string[];
   consultores: string[];
+  /** Vacío = todos. Tipo de la bitácora (Evolutivo, Mesa Ayuda…). */
+  tipos?: string[];
   /** Vacío = todas; usa «Sin tecnología» para los casos sin dato. Opcional: sin Control no hay tecnologías. */
   tecnologias?: string[];
   incluirFinDeSemana: boolean;
@@ -23,6 +25,7 @@ function pasaFiltros(r: Registro, f: Filtro): boolean {
     enRango(r.fecha, f.rango) &&
     (f.clientes.length === 0 || f.clientes.includes(r.cliente)) &&
     (f.consultores.length === 0 || f.consultores.includes(r.consultor)) &&
+    (!f.tipos?.length || f.tipos.includes(r.tipo)) &&
     (!f.tecnologias?.length || f.tecnologias.includes(tecnologiaDe(r)))
   );
 }
@@ -99,12 +102,14 @@ export interface FilaCaso {
 
 const porFechaFila = (a: Registro, b: Registro) => (a.fecha ?? '').localeCompare(b.fecha ?? '') || a.fila - b.fila;
 
+/** Clave del grupo de un registro: el caso, o `sin|cliente` si no tiene número de caso. */
+export const claveGrupo = (r: Registro, cfg: ConfigApp) => (clasificarCaso(r.caso, cfg.casos) === 'sin_caso' ? `sin|${r.cliente}` : r.caso);
+
 /** Agrupa por caso. Las filas sin número de caso se agrupan por cliente. */
 export function casosDelPeriodo(regs: Registro[], cfg: ConfigApp): FilaCaso[] {
   const grupos = new Map<string, Registro[]>();
   for (const r of regs) {
-    const sin = clasificarCaso(r.caso, cfg.casos) === 'sin_caso';
-    const k = sin ? `sin|${r.cliente}` : r.caso;
+    const k = claveGrupo(r, cfg);
     grupos.set(k, [...(grupos.get(k) ?? []), r]);
   }
   return [...grupos].map(([k, rs]) => {
@@ -149,7 +154,7 @@ export function indicadores(regs: Registro[], cfg: ConfigApp): Indicadores {
   };
 }
 
-export const valoresUnicos = (registros: Registro[], campo: 'cliente' | 'consultor') =>
+export const valoresUnicos = (registros: Registro[], campo: 'cliente' | 'consultor' | 'tipo') =>
   [...new Set(registros.map((r) => r[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
 /** Tecnologías presentes, con «Sin tecnología» al final si algún registro no tiene dato. */

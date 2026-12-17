@@ -70,9 +70,9 @@ export function Revisar({ registros, alertas, cfg, onCfg, periodo, onPeriodo, ha
 
   function exportar() {
     exportarExcel(`Registros_a_revisar_${rango.desde}_al_${rango.hasta}.xlsx`, 'A revisar', [
-      ['Hoja', 'Fila', 'Fecha', 'Consultor', 'Cliente', 'Caso', 'Título', 'Estado', 'Horas', 'Qué falta'],
+      ['Hoja', 'Fila', 'Fecha', 'Consultor', 'Cliente', 'Tipo', 'Caso', 'Título', 'Estado', 'Horas', 'Actividades', 'Qué falta'],
       ...visibles.map(({ registro: r, tipos }) => [
-        r.hoja, r.fila, r.fecha ?? '', r.consultor, r.cliente, r.casoOriginal, r.titulo, estadoSinPrefijo(r.estado), r.horas, textoQueFalta({ registro: r, tipos }),
+        r.hoja, r.fila, r.fecha ?? '', r.consultor, r.cliente, r.tipo, r.casoOriginal, r.titulo, estadoSinPrefijo(r.estado), r.horas, r.actividades, textoQueFalta({ registro: r, tipos }),
       ]),
     ]);
   }
