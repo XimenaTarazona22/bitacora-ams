@@ -8,7 +8,7 @@ test('abre desde file://, carga el libro, muestra el tablero y genera un PDF sin
   await abrirConLibro(page);
 
   await expect(page.getByText('Horas registradas')).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Casos de la semana/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Detalle de la semana/ })).toBeVisible();
   await expect(page.getByText(/2 hojas de consultor/)).toBeVisible();
 
   await irA(page, 'Informe para cliente');
@@ -73,4 +73,22 @@ test('Tablero por rango de fechas: agrupa por semana y respeta Desde ≤ Hasta',
   await expect(grupo.getByLabel('Desde')).toHaveValue('2026-09-10');
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(r.violations.map((x) => x.id)).toEqual([]);
+});
+
+test('las barras de las gráficas filtran el tablero y se pueden quitar', async ({ page }) => {
+  await abrirConLibro(page);
+  const horas = page.locator('.indicador').first().locator('.valor');
+  const barras = page.locator('.tarjeta', { has: page.getByRole('heading', { name: 'Horas por cliente' }) }).getByRole('button');
+  const total = await horas.innerText();
+  const n = await barras.count();
+  expect(n).toBeGreaterThan(1);
+
+  await barras.first().click();
+  await expect(barras.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(barras).toHaveCount(n); // la gráfica no pierde las demás barras
+  expect(await horas.innerText()).not.toBe(total);
+
+  await barras.first().click();
+  await expect(barras.first()).toHaveAttribute('aria-pressed', 'false');
+  await expect(horas).toHaveText(total);
 });

@@ -14,6 +14,9 @@ describe('filas sin usar', () => {
     expect(filaARegistro(fila(0, 'ACH', 'Luis', 'Mesa Ayuda', '0', '0', 0, 0, 0, 0, 0, 'Hora Normal', 'No', null), mapa, 'H', 5)).toBeNull();
     expect(filaARegistro(fila(), mapa, 'H', 5)).toBeNull();
   });
+  it('el estado prellenado («M - Cerrado») por sí solo tampoco es un registro', () => {
+    expect(filaARegistro(fila(null, 'ACH', 'David', 'Mesa Ayuda', 0, null, null, 'M - Cerrado', null, null, 0, 'Hora Normal', 'No'), mapa, 'H', 5)).toBeNull();
+  });
   it('una fila con datos pero sin fecha sí es un registro (alerta)', () => {
     expect(filaARegistro(fila(null, 'ACH', 'Luis', 'Mesa Ayuda', 'TASK1', 'Algo', null, null, null, null, 2), mapa, 'H', 5)?.fecha).toBeNull();
     expect(filaARegistro(fila(null, 'ACH', 'Luis', 'Mesa Ayuda', 0, null, null, null, null, null, 3), mapa, 'H', 5)?.horas).toBe(3);

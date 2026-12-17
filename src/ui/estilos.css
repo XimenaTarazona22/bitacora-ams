@@ -87,6 +87,10 @@ h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
 .barra-fila { display: grid; grid-template-columns: minmax(90px, 160px) 1fr 70px; gap: 12px; align-items: center; min-height: 34px; font-size: 14px; }
 .barra-fila .pista { background: #eef1f6; border-radius: 6px; height: 16px; overflow: hidden; }
 .barra-fila .relleno { background: var(--acento); height: 100%; border-radius: 6px; }
+.barra-boton { width: 100%; padding: 0 6px; min-height: 40px; background: none; border: 0; border-radius: 8px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.barra-boton:hover { background: #f4f6fa; }
+.barra-boton.activa { background: #e6eefb; box-shadow: inset 0 0 0 1px var(--acento); }
+.barra-boton.atenuada .relleno { opacity: 0.35; }
 .barra-fila .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Tablas */

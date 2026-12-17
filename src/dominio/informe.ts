@@ -89,10 +89,31 @@ export interface FilaInforme {
   general: boolean;
 }
 
+/** Fila de la tabla del PDF: un caso por consultor (o por caso si «Nombre del consultor» está apagado). */
+export interface FilaTabla {
+  clave: string;
+  caso: string;
+  descripcion: string;
+  tipo: string;
+  tecnologia: string;
+  /** Vacío si el informe no desglosa por consultor. */
+  consultor: string;
+  estado: string;
+  horas: number;
+  /** Primera y última fecha trabajada en la fila. */
+  desde: string;
+  hasta: string;
+  /** Acumulado del caso: solo en la primera fila de cada caso (no se repite para no inflar el total). */
+  acumulado: number | null;
+  general: boolean;
+}
+
 export interface Informe {
   opciones: OpcionesInforme;
   emitido: string;
   filas: FilaInforme[];
+  /** Tabla del PDF: las filas de `filas` desglosadas por consultor. */
+  tabla: FilaTabla[];
   totalHoras: number;
   totalAcumulado: number;
   casos: number;
@@ -157,6 +178,35 @@ export function construirInforme(
   // Más horas primero; «Actividades generales» siempre al final.
   filas.sort((a, b) => Number(a.general) - Number(b.general) || b.horas - a.horas || a.caso.localeCompare(b.caso));
 
+  const tabla = filas.flatMap((f): FilaTabla[] => {
+    const rs = grupos.get(f.clave)!;
+    const subgrupos = new Map<string, Registro[]>();
+    for (const r of rs) {
+      const k = o.contenido.consultor ? r.consultor : '';
+      subgrupos.set(k, [...(subgrupos.get(k) ?? []), r]);
+    }
+    return [...subgrupos]
+      .sort(([a], [b]) => a.localeCompare(b, 'es'))
+      .map(([consultor, sub], n) => {
+        const recientes = [...sub].sort(porFechaFila).reverse();
+        const fechas = sub.map((r) => r.fecha!).sort();
+        return {
+          clave: f.clave,
+          caso: f.caso,
+          descripcion: f.descripcion,
+          tipo: recientes.find((r) => r.tipo)?.tipo ?? '',
+          tecnologia: f.tecnologia,
+          consultor,
+          estado: estadoSinPrefijo(recientes.find((r) => r.estado)?.estado ?? ''),
+          horas: suma(sub),
+          desde: fechas[0]!,
+          hasta: fechas[fechas.length - 1]!,
+          acumulado: n === 0 ? f.acumulado : null,
+          general: f.general,
+        };
+      });
+  });
+
   const dias = diasDelRango(o.rango, o.finDeSemana === 'incluir');
   const detalle = filas.map((f) =>
     dias.map((d) => suma(base.filter((r) => r.fecha === d && (clasificarCaso(r.caso, cfg.casos) === 'sin_caso' ? CLAVE_GENERAL : r.caso) === f.clave))),
@@ -166,6 +216,7 @@ export function construirInforme(
     opciones: o,
     emitido,
     filas,
+    tabla,
     totalHoras: suma(base),
     totalAcumulado: redondear2(filas.reduce((s, f) => s + (f.acumulado ?? 0), 0)),
     casos: filas.filter((f) => !f.general).length,

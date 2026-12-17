@@ -46,6 +46,20 @@ describe('informe (fixture)', () => {
     expect(ultima).toMatchObject({ caso: '—', descripcion: 'Actividades generales', horas: 4, acumulado: null, general: true });
     expect(base.casos).toBe(base.filas.length - 1);
   });
+  it('la tabla se desglosa por consultor, con tipo y fechas; el acumulado solo en la primera fila del caso', () => {
+    expect(base.tabla.reduce((t, x) => t + x.horas, 0)).toBeCloseTo(base.totalHoras, 2);
+    for (const f of base.filas) {
+      const filas = base.tabla.filter((x) => x.clave === f.clave);
+      expect(filas.map((x) => x.consultor)).toEqual(f.consultores);
+      expect(filas.map((x) => x.acumulado)).toEqual(filas.map((_, n) => (n === 0 ? f.acumulado : null)));
+      expect(filas.every((x) => x.desde <= x.hasta && x.tipo !== undefined)).toBe(true);
+    }
+  });
+  it('sin «Nombre del consultor» la tabla queda una fila por caso', () => {
+    const i = construirInforme(regs, CONFIG_DEFECTO, { ...o, contenido: { ...o.contenido, consultor: false } }, {}, EMITIDO);
+    expect(i.tabla).toHaveLength(i.filas.length);
+    expect(i.tabla.every((x) => x.consultor === '')).toBe(true);
+  });
   it('excluye lo sin caso si se pide', () => {
     const i = construirInforme(regs, CONFIG_DEFECTO, { ...o, sinCaso: 'excluir' }, {}, EMITIDO);
     expect(i.filas.some((f) => f.general)).toBe(false);

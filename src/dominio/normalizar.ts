@@ -104,8 +104,9 @@ export function clasificarCaso(caso: string, cfg: ConfigCasos = CONFIG_CASOS_DEF
   return 'no_reconocido';
 }
 
+// «estado» no cuenta: las filas sin usar de algunas hojas lo traen prellenado («M - Cerrado») y eran ~59.000 registros falsos.
 const CAMPOS_CON_CONTENIDO: CampoBitacora[] = [
-  'fecha', 'caso', 'titulo', 'apoyo', 'estado', 'horaInicio', 'horaFin', 'tiempo', 'actividades',
+  'fecha', 'caso', 'titulo', 'apoyo', 'horaInicio', 'horaFin', 'tiempo', 'actividades',
 ];
 const sinValor = (v: unknown) => v == null || (typeof v === 'number' ? v === 0 : ['', '0'].includes(String(v).trim()));
 

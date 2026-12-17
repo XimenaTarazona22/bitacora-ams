@@ -18,6 +18,9 @@ interface Props {
   hayTecnologia: boolean;
 }
 
+/** Filas que se dibujan de entrada; el Excel y «Copiar lista» siempre llevan todas. */
+const LIMITE_FILAS = 300;
+
 const vacio = <em style={{ color: 'var(--alerta-texto)' }}>vacío</em>;
 
 async function copiar(texto: string): Promise<boolean> {
@@ -44,6 +47,7 @@ export function Revisar({ registros, alertas, cfg, onCfg, periodo, onPeriodo, ha
   const [incluirFin, setIncluirFin] = useState(true);
   const [activos, setActivos] = useState<ReglaId[]>([]);
   const [mensaje, setMensaje] = useState('');
+  const [verTodo, setVerTodo] = useState(false);
   const h = (n: number) => formatearHoras(n, cfg.formatoHoras);
 
   const rango = incluirFin ? rangoCompleto(periodo) : rangoPeriodo(periodo);
@@ -130,7 +134,7 @@ export function Revisar({ registros, alertas, cfg, onCfg, periodo, onPeriodo, ha
               </tr>
             </thead>
             <tbody>
-              {visibles.map(({ registro: r, tipos }) => (
+              {(verTodo ? visibles : visibles.slice(0, LIMITE_FILAS)).map(({ registro: r, tipos }) => (
                 <tr key={`${r.hoja}-${r.fila}`}>
                   <td>{r.hoja}</td>
                   <td className="num">{r.fila}</td>
@@ -147,6 +151,12 @@ export function Revisar({ registros, alertas, cfg, onCfg, periodo, onPeriodo, ha
             </tbody>
           </table>
         </div>
+        {visibles.length > LIMITE_FILAS && (
+          <p className="subtitulo">
+            Se muestran {verTodo ? visibles.length : LIMITE_FILAS} de {visibles.length} registros.{' '}
+            <button className="enlace" onClick={() => setVerTodo(!verTodo)}>{verTodo ? 'Mostrar menos' : 'Mostrar todos'}</button>
+          </p>
+        )}
       </section>
 
       <section className="tarjeta">

@@ -48,31 +48,37 @@ function indicadores(i: Informe): Content {
   } satisfies ContentColumns;
 }
 
+const fechaCorta = (iso: string) => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
 function tablaCasos(i: Informe, cfg: ConfigApp): Content {
   const c = i.opciones.contenido;
   const cols = [
-    { id: 'caso', titulo: 'Caso', ancho: 80, derecha: false, on: true },
+    { id: 'fecha', titulo: 'Fecha', ancho: 52, derecha: false, on: true },
+    { id: 'caso', titulo: 'Caso', ancho: 62, derecha: false, on: true },
     { id: 'descripcion', titulo: 'Descripción', ancho: '*' as const, derecha: false, on: true },
-    { id: 'tecnologia', titulo: 'Tecnología', ancho: 58, derecha: false, on: c.tecnologia && i.filas.some((f) => f.tecnologia) },
-    { id: 'consultor', titulo: 'Consultor', ancho: 72, derecha: false, on: c.consultor },
-    { id: 'estado', titulo: 'Estado', ancho: 74, derecha: false, on: true },
-    { id: 'horas', titulo: 'Horas', ancho: 42, derecha: true, on: c.horasPorCaso },
-    { id: 'acumulado', titulo: 'Acumulado', ancho: 56, derecha: true, on: c.acumulado },
+    { id: 'tipo', titulo: 'Tipo', ancho: 44, derecha: false, on: true },
+    { id: 'tecnologia', titulo: 'Tecnología', ancho: 46, derecha: false, on: c.tecnologia && i.filas.some((f) => f.tecnologia) },
+    { id: 'consultor', titulo: 'Consultor', ancho: 54, derecha: false, on: c.consultor },
+    { id: 'estado', titulo: 'Estado', ancho: 52, derecha: false, on: true },
+    { id: 'horas', titulo: 'Horas', ancho: 30, derecha: true, on: c.horasPorCaso },
+    { id: 'acumulado', titulo: 'Acumulado', ancho: 44, derecha: true, on: c.acumulado },
   ].filter((x) => x.on);
 
   const cabecera: TableCell[] = cols.map((x) => ({ text: x.titulo, bold: true, fontSize: 8.5, fillColor: '#EEF1F6', alignment: x.derecha ? 'right' : 'left' }));
-  const celda = (id: string, f: Informe['filas'][number]): TableCell => {
+  const celda = (id: string, f: Informe['tabla'][number]): TableCell => {
     switch (id) {
+      case 'fecha': return { text: f.desde === f.hasta ? fechaCorta(f.desde) : `${fechaCorta(f.desde)} –\n${fechaCorta(f.hasta)}`, fontSize: 8 };
+      case 'tipo': return { text: f.tipo || '—', fontSize: 8.5 };
       case 'caso': return { text: f.caso, font: fuenteCaso(f.caso), fontSize: 8.5 };
       case 'descripcion': return { text: f.descripcion || '—' };
-      case 'consultor': return { text: f.consultores.map((n) => nombreParaPdf(n, cfg.pdf.nombres)).join(', '), fontSize: 8.5 };
+      case 'consultor': return { text: nombreParaPdf(f.consultor, cfg.pdf.nombres), fontSize: 8.5 };
       case 'tecnologia': return { text: f.tecnologia || '—', fontSize: 8.5 };
       case 'estado': return { text: f.estado || '—', fontSize: 8.5 };
       case 'horas': return { text: num(f.horas), alignment: 'right' };
-      default: return { text: f.acumulado === null ? '—' : num(f.acumulado), alignment: 'right' };
+      default: return { text: f.acumulado === null ? (f.general ? '—' : '') : num(f.acumulado), alignment: 'right' };
     }
   };
-  const cuerpo: TableCell[][] = i.filas.map((f) => cols.map((x) => celda(x.id, f)));
+  const cuerpo: TableCell[][] = i.tabla.map((f) => cols.map((x) => celda(x.id, f)));
 
   const primeraNumerica = cols.findIndex((x) => x.derecha);
   if (primeraNumerica > 0) {
@@ -92,6 +98,8 @@ function tablaCasos(i: Informe, cfg: ConfigApp): Content {
       vLineWidth: () => 0,
       paddingTop: () => 4,
       paddingBottom: () => 4,
+      paddingLeft: () => 3,
+      paddingRight: () => 3,
     },
   };
 }

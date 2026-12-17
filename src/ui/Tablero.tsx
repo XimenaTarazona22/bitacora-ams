@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import {
-  type FilaCaso, casosDelPeriodo, claveGrupo, filtrar, horasFinDeSemana, indicadores, mapaCalor, sumarPor, tecnologiasUnicas, valoresUnicos,
+  TIPO_VACIO, casosDelPeriodo, claveGrupo, filtrar, horasFinDeSemana, indicadores, mapaCalor, sumarPor, tecnologiasUnicas, valoresUnicos,
 } from '../dominio/agregaciones';
 import type { ConfigApp } from '../dominio/config';
 import { SIN_TECNOLOGIA, tecnologiaDe } from '../dominio/control';
 import { estadoSinPrefijo, formatearHoras, formatearNumero } from '../dominio/formato';
+import { clasificarCaso, redondear2 } from '../dominio/normalizar';
 import {
-  type Periodo, diasDelRango, etiquetaDiaCorta, lunesDe, rangoCompleto, rangoPeriodo,
+  type Periodo, diasDelRango, etiquetaDia, etiquetaDiaCorta, lunesDe, rangoCompleto, rangoPeriodo,
 } from '../dominio/periodos';
 import { type Alertas, jornadasLargas, resumenRevision } from '../dominio/reglas';
 import type { Registro } from '../dominio/tipos';
@@ -32,18 +33,68 @@ interface Props {
 const MAX_COLUMNAS_DIARIAS = 14;
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-type Columna = 'caso' | 'cliente' | 'tecnologia' | 'titulo' | 'consultores' | 'estado' | 'horas';
+type Columna = 'fecha' | 'caso' | 'cliente' | 'tipo' | 'tecnologia' | 'titulo' | 'consultor' | 'estado' | 'horas';
 const COLUMNAS: { id: Columna; titulo: string; num?: boolean }[] = [
+  { id: 'fecha', titulo: 'Fecha' },
   { id: 'caso', titulo: 'Caso' },
   { id: 'cliente', titulo: 'Cliente' },
+  { id: 'tipo', titulo: 'Tipo' },
   { id: 'tecnologia', titulo: 'Tecnología' },
   { id: 'titulo', titulo: 'Título' },
-  { id: 'consultores', titulo: 'Consultor(es)' },
-  { id: 'estado', titulo: 'Último estado' },
+  { id: 'consultor', titulo: 'Consultor' },
+  { id: 'estado', titulo: 'Estado' },
   { id: 'horas', titulo: 'Horas', num: true },
 ];
 
-const valorColumna = (f: FilaCaso, c: Columna) => (c === 'consultores' ? f.consultores.join(', ') : f[c]);
+/** Una fila por caso y consultor: un caso con un solo consultor queda en una fila; con varios, una por consultor. */
+interface FilaDetalle {
+  clave: string;
+  caso: string;
+  casoOriginal: string;
+  sinCaso: boolean;
+  cliente: string;
+  tipo: string;
+  tecnologia: string;
+  titulo: string;
+  consultor: string;
+  estado: string;
+  horas: number;
+  /** Primera y última fecha trabajada por ese consultor en el caso. */
+  desde: string;
+  hasta: string;
+}
+
+function filasPorConsultor(regs: Registro[], cfg: ConfigApp): FilaDetalle[] {
+  const grupos = new Map<string, Registro[]>();
+  for (const r of regs) {
+    const k = `${claveGrupo(r, cfg)}|${r.consultor}`;
+    grupos.set(k, [...(grupos.get(k) ?? []), r]);
+  }
+  return [...grupos].map(([clave, rs]) => {
+    const orden = [...rs].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '') || b.fila - a.fila); // más reciente primero
+    const ultimo = <K extends 'cliente' | 'tipo' | 'tecnologia' | 'titulo' | 'estado'>(campo: K) => orden.find((r) => r[campo])?.[campo] ?? '';
+    const fechas = rs.map((r) => r.fecha ?? '').sort();
+    return {
+      clave,
+      caso: orden[0]!.caso,
+      casoOriginal: orden[0]!.casoOriginal,
+      sinCaso: clasificarCaso(orden[0]!.caso, cfg.casos) === 'sin_caso',
+      cliente: orden[0]!.cliente,
+      tipo: ultimo('tipo'),
+      tecnologia: ultimo('tecnologia'),
+      titulo: ultimo('titulo'),
+      consultor: orden[0]!.consultor,
+      estado: ultimo('estado'),
+      horas: redondear2(rs.reduce((t, r) => t + r.horas, 0)),
+      desde: fechas[0]!,
+      hasta: fechas[fechas.length - 1]!,
+    };
+  });
+}
+
+const valorColumna = (f: FilaDetalle, c: Columna) => (c === 'tecnologia' ? tecnologiaDe(f) : c === 'fecha' ? f.desde : f[c]);
+/** Filas que se dibujan de entrada; el resto se ve con «Mostrar todos» (el Excel siempre trae todo). */
+const LIMITE_FILAS = 300;
 
 export function Tablero(p: Props) {
   const { registros, cfg, periodo, hayTecnologia } = p;
@@ -53,7 +104,8 @@ export function Tablero(p: Props) {
   const [consultores, setConsultores] = useState<string[]>([]);
   const [tipos, setTipos] = useState<string[]>([]);
   const [texto, setTexto] = useState('');
-  const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: 'horas', asc: false });
+  const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: 'caso', asc: true });
+  const [verTodo, setVerTodo] = useState(false);
 
   const rango = rangoPeriodo(periodo);
   // Sin Control conectado no hay tecnologías: el filtro se ignora aunque haya quedado una selección.
@@ -62,8 +114,12 @@ export function Tablero(p: Props) {
 
   const regs = filtrar(registros, filtro);
   // Los registros sin fecha no tienen periodo: siempre cuentan como por revisar.
-  const sinFecha = registros.filter((r) => !r.fecha && (clientes.length === 0 || clientes.includes(r.cliente)) && (consultores.length === 0 || consultores.includes(r.consultor)) && (tipos.length === 0 || tipos.includes(r.tipo)) && (!filtro.tecnologias.length || filtro.tecnologias.includes(tecnologiaDe(r))));
+  const sinFecha = registros.filter((r) => !r.fecha && (clientes.length === 0 || clientes.includes(r.cliente)) && (consultores.length === 0 || consultores.includes(r.consultor)) && (tipos.length === 0 || tipos.includes(r.tipo || TIPO_VACIO)) && (!filtro.tecnologias.length || filtro.tecnologias.includes(tecnologiaDe(r))));
   const regsCompletos = [...filtrar(registros, filtroCompleto), ...sinFecha];
+
+  // Cada gráfica ignora su propio filtro: así se ven todas las barras y se puede cambiar o quitar la selección.
+  const barras = (campo: 'cliente' | 'tipo' | 'tecnologia', propio: 'clientes' | 'tipos' | 'tecnologias') => sumarPor(filtrar(registros, { ...filtro, [propio]: [] }), campo);
+  const alternar = (lista: string[], poner: (l: string[]) => void) => (n: string) => poner(lista.includes(n) ? lista.filter((x) => x !== n) : [...lista, n]);
 
   const ind = indicadores(regs, cfg);
   const revision = resumenRevision(regsCompletos, p.alertas, rangoCompleto(periodo));
@@ -83,30 +139,38 @@ export function Tablero(p: Props) {
     const lista = casosDelPeriodo(regs, cfg).filter(
       (f) => !t || [f.caso, f.cliente, f.titulo, f.consultores.join(' '), f.estado, f.sinCaso ? 'sin caso' : ''].join(' ').toLowerCase().includes(t),
     );
+    return lista.sort((a, b) => b.horas - a.horas);
+  })();
+
+  const visibles = new Set(casos.map((f) => f.clave));
+  const regsVisibles = regs.filter((r) => visibles.has(claveGrupo(r, cfg)));
+  // Tabla: una fila por caso y consultor, en el orden elegido.
+  const detalle = (() => {
     const dir = orden.asc ? 1 : -1;
-    return lista.sort((a, b) => {
+    return filasPorConsultor(regsVisibles, cfg).sort((a, b) => {
       const va = valorColumna(a, orden.col);
       const vb = valorColumna(b, orden.col);
-      return (typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'es')) * dir;
+      const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'es');
+      return c * dir || a.caso.localeCompare(b.caso) || a.desde.localeCompare(b.desde) || a.consultor.localeCompare(b.consultor, 'es');
     });
   })();
+  // Excel: un renglón por registro (con su fecha y actividades).
+  const regsExcel = [...regsVisibles].sort(
+    (a, b) => a.caso.localeCompare(b.caso) || (a.fecha ?? '').localeCompare(b.fecha ?? '') || a.consultor.localeCompare(b.consultor, 'es') || a.fila - b.fila,
+  );
+  const filasVisibles = verTodo ? detalle : detalle.slice(0, LIMITE_FILAS);
 
   const ordenarPor = (col: Columna) => setOrden((o) => ({ col, asc: o.col === col ? !o.asc : col !== 'horas' }));
   const marca = (col: Columna) => (orden.col === col ? (orden.asc ? ' ▲' : ' ▼') : '');
   const ariaOrden = (col: Columna) => (orden.col === col ? (orden.asc ? 'ascending' : 'descending') : 'none');
 
   function exportar() {
-    // Detalle: un renglón por registro (fecha, consultor, tipo y actividades) para validar horas por persona y cierre.
-    const visibles = new Set(casos.map((f) => f.clave));
-    const detalle = regs
-      .filter((r) => visibles.has(claveGrupo(r, cfg)))
-      .sort((a, b) => a.caso.localeCompare(b.caso) || (a.fecha ?? '').localeCompare(b.fecha ?? '') || a.consultor.localeCompare(b.consultor, 'es') || a.fila - b.fila);
     exportarExcel(
       `Detalle_${rango.desde}_al_${rango.hasta}.xlsx`,
       'Detalle',
       [
         ['Fecha', 'Caso', 'Cliente', 'Tipo', ...(hayTecnologia ? ['Tecnología'] : []), 'Título', 'Consultor', 'Estado', 'Horas', 'Actividades'],
-        ...detalle.map((r) => [r.fecha ?? '', r.casoOriginal || 'Sin caso', r.cliente, r.tipo, ...(hayTecnologia ? [r.tecnologia || SIN_TECNOLOGIA] : []), r.titulo, r.consultor, estadoSinPrefijo(r.estado), r.horas, r.actividades]),
+        ...regsExcel.map((r) => [r.fecha ?? '', r.casoOriginal || 'Sin caso', r.cliente, r.tipo, ...(hayTecnologia ? [r.tecnologia || SIN_TECNOLOGIA] : []), r.titulo, r.consultor, estadoSinPrefijo(r.estado), r.horas, r.actividades]),
       ],
       {
         hoja: 'Casos',
@@ -162,19 +226,20 @@ export function Tablero(p: Props) {
         </button>
       </section>
 
+      <p className="subtitulo">Haz clic en una barra para filtrar por ese cliente, tipo o tecnología; vuelve a hacer clic para quitar el filtro.</p>
       <section className="graficas">
         <div className="tarjeta">
           <h2>Horas por cliente</h2>
-          <BarrasHorizontales datos={sumarPor(regs, 'cliente')} formato={cfg.formatoHoras} />
+          <BarrasHorizontales datos={barras('cliente', 'clientes')} formato={cfg.formatoHoras} seleccion={clientes} onAlternar={alternar(clientes, setClientes)} />
         </div>
         <div className="tarjeta">
           <h2>Horas por tipo de servicio</h2>
-          <BarrasHorizontales datos={sumarPor(regs, 'tipo')} formato={cfg.formatoHoras} />
+          <BarrasHorizontales datos={barras('tipo', 'tipos')} formato={cfg.formatoHoras} seleccion={tipos} onAlternar={alternar(tipos, setTipos)} />
         </div>
         {hayTecnologia && (
           <div className="tarjeta">
             <h2>Horas por tecnología</h2>
-            <BarrasHorizontales datos={sumarPor(regs, 'tecnologia')} formato={cfg.formatoHoras} />
+            <BarrasHorizontales datos={barras('tecnologia', 'tecnologias')} formato={cfg.formatoHoras} seleccion={tecnologias} onAlternar={alternar(tecnologias, setTecnologias)} />
           </div>
         )}
       </section>
@@ -227,7 +292,7 @@ export function Tablero(p: Props) {
 
       <section className="tarjeta">
         <div className="cabecera-tabla">
-          <h2>{esDia ? 'Casos del día' : periodo.modo === 'rango' ? 'Casos del periodo' : 'Casos de la semana'} ({casos.length})</h2>
+          <h2>{esDia ? 'Detalle del día' : periodo.modo === 'rango' ? 'Detalle del periodo' : 'Detalle de la semana'} ({formatearNumero(detalle.length)} filas · {casos.length} casos)</h2>
           <div className="controles">
             <input type="search" aria-label="Filtrar casos" placeholder="Filtrar por texto…" value={texto} onChange={(e) => setTexto(e.target.value)} />
             <button className="btn" onClick={exportar} disabled={casos.length === 0}>Exportar a Excel</button>
@@ -245,23 +310,32 @@ export function Tablero(p: Props) {
               </tr>
             </thead>
             <tbody>
-              {casos.map((f) => (
-                <tr key={f.clave}>
+              {filasVisibles.map((r) => (
+                <tr key={r.clave}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{r.desde === r.hasta ? etiquetaDia(r.desde) : `${etiquetaDia(r.desde)} – ${etiquetaDia(r.hasta)}`}</td>
                   <td className="mono">
-                    {f.sinCaso ? <span className="insignia">Sin caso</span> : <button className="enlace" onClick={() => p.onVerCaso(f.caso)}>{f.caso}</button>}
+                    {r.sinCaso ? <span className="insignia">Sin caso</span> : <button className="enlace" onClick={() => p.onVerCaso(r.caso)}>{r.casoOriginal || r.caso}</button>}
                   </td>
-                  <td>{f.cliente}</td>
-                  {hayTecnologia && <td>{f.tecnologia || <span className="subtitulo">{SIN_TECNOLOGIA}</span>}</td>}
-                  <td>{f.titulo || '—'}</td>
-                  <td>{f.consultores.join(', ')}</td>
-                  <td>{f.estado ? <span className={`pildora${/solucionad/i.test(f.estado) ? ' ok' : ''}`}>{estadoSinPrefijo(f.estado)}</span> : <em style={{ color: 'var(--alerta-texto)' }}>vacío</em>}</td>
-                  <td className="num">{h(f.horas)}</td>
+                  <td>{r.cliente}</td>
+                  <td>{r.tipo || '—'}</td>
+                  {hayTecnologia && <td>{r.tecnologia || <span className="subtitulo">{SIN_TECNOLOGIA}</span>}</td>}
+                  <td>{r.titulo || '—'}</td>
+                  <td>{r.consultor}</td>
+                  <td>{r.estado ? <span className={`pildora${/solucionad/i.test(r.estado) ? ' ok' : ''}`}>{estadoSinPrefijo(r.estado)}</span> : <em style={{ color: 'var(--alerta-texto)' }}>vacío</em>}</td>
+                  <td className="num">{h(r.horas)}</td>
                 </tr>
               ))}
-              {casos.length === 0 && <tr><td colSpan={columnasTabla.length} className="vacio">No hay casos para mostrar.</td></tr>}
+              {detalle.length === 0 && <tr><td colSpan={columnasTabla.length} className="vacio">No hay casos para mostrar.</td></tr>}
             </tbody>
           </table>
         </div>
+        {detalle.length > LIMITE_FILAS && (
+          <p className="subtitulo">
+            Se muestran {formatearNumero(filasVisibles.length)} de {formatearNumero(detalle.length)} filas.{' '}
+            <button className="enlace" onClick={() => setVerTodo(!verTodo)}>{verTodo ? 'Mostrar menos' : 'Mostrar todos'}</button>
+            {' '}El Excel siempre trae todos los registros, con fecha y actividades.
+          </p>
+        )}
       </section>
     </>
   );

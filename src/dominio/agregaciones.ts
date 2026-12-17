@@ -17,6 +17,8 @@ export interface Filtro {
 }
 
 const SIN_TEC = tecnologiaDe({ tecnologia: '' });
+/** Nombre con el que las gráficas y filtros muestran un tipo vacío. */
+export const TIPO_VACIO = '(vacío)';
 const suma = (regs: Registro[]) => redondear2(regs.reduce((s, r) => s + r.horas, 0));
 
 function pasaFiltros(r: Registro, f: Filtro): boolean {
@@ -25,7 +27,7 @@ function pasaFiltros(r: Registro, f: Filtro): boolean {
     enRango(r.fecha, f.rango) &&
     (f.clientes.length === 0 || f.clientes.includes(r.cliente)) &&
     (f.consultores.length === 0 || f.consultores.includes(r.consultor)) &&
-    (!f.tipos?.length || f.tipos.includes(r.tipo)) &&
+    (!f.tipos?.length || f.tipos.includes(r.tipo || TIPO_VACIO)) &&
     (!f.tecnologias?.length || f.tecnologias.includes(tecnologiaDe(r)))
   );
 }
@@ -48,7 +50,7 @@ export interface Barra {
 export function sumarPor(regs: Registro[], campo: 'cliente' | 'tipo' | 'consultor' | 'tecnologia'): Barra[] {
   const m = new Map<string, number>();
   for (const r of regs) {
-    const nombre = campo === 'tecnologia' ? tecnologiaDe(r) : r[campo] || '(vacío)';
+    const nombre = campo === 'tecnologia' ? tecnologiaDe(r) : r[campo] || TIPO_VACIO;
     m.set(nombre, (m.get(nombre) ?? 0) + r.horas);
   }
   return [...m]
@@ -155,7 +157,7 @@ export function indicadores(regs: Registro[], cfg: ConfigApp): Indicadores {
 }
 
 export const valoresUnicos = (registros: Registro[], campo: 'cliente' | 'consultor' | 'tipo') =>
-  [...new Set(registros.map((r) => r[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  [...new Set(registros.map((r) => r[campo] || (campo === 'tipo' ? TIPO_VACIO : '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
 /** Tecnologías presentes, con «Sin tecnología» al final si algún registro no tiene dato. */
 export function tecnologiasUnicas(registros: Registro[]): string[] {
